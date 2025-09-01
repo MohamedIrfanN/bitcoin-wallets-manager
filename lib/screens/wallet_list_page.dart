@@ -27,22 +27,124 @@ class WalletsListPage extends ConsumerWidget {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
-          title: const Text('Wallets'),
-          centerTitle: true,
-          elevation: 0,
-          scrolledUnderElevation: 2,
+          titleSpacing: 0,
+          leadingWidth: 48,
+          leading: Padding(
+            padding: const EdgeInsets.only(left: 8),
+            child: Icon(
+              Icons.account_balance_wallet_rounded,
+              size: 26,
+            ),
+          ),
+          title: Row(
+            children: [
+              Text(
+                'Wallets',
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                  fontSize: 18
+                ),
+              ),
+            ],
+          ),
+          scrolledUnderElevation: 3,
+          flexibleSpace: Container(
+            // a subtle gradient that harmonizes with the seed scheme
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Theme.of(context).colorScheme.primary.withOpacity(0.08),
+                  Theme.of(context).colorScheme.surface.withOpacity(0.0),
+                ],
+              ),
+            ),
+          ),
         ),
+        // inside WalletsListPage.build → Scaffold.body
         body: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1200),
             child: Padding(
               padding: const EdgeInsets.all(24),
               child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final isNarrow = constraints.maxWidth < 900;
-                  return isNarrow
-                      ? _ColumnLayout(wallets: wallets, ref: ref)
-                      : _RowLayout(wallets: wallets, ref: ref);
+                builder: (context, c) {
+                  final isNarrow = c.maxWidth < 900;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // TOP: two action cards (Create, Restore)
+                      if (!isNarrow)
+                        Row(
+                          children: [
+                            Expanded(child: _ActionCard(
+                              icon: Icons.add_circle_outline,
+                              title: 'Create Wallet',
+                              subtitle: 'Single-sig or Multisig',
+                              onTap: () => context.go('/wallet/create'),
+                            )),
+                            const SizedBox(width: 16),
+                            Expanded(child: _ActionCard(
+                              icon: Icons.restore_page_outlined,
+                              title: 'Restore Wallet',
+                              subtitle: 'From mnemonic',
+                              onTap: () => context.go('/wallet/restore'),
+                            )),
+                            const SizedBox(width: 16),
+                            Expanded(child: _ActionCard(
+                              icon: Icons.edit_document, // or Icons.task_alt_outlined
+                              title: 'Sign Transaction',
+                              subtitle: 'Import PSBT and sign',
+                              onTap: () => context.go('/tx/sign'),
+                            )),
+                          ],
+                        )
+                      else
+                        Column(
+                          children: [
+                            _ActionCard(
+                              icon: Icons.add_circle_outline,
+                              title: 'Create Wallet',
+                              subtitle: 'Single-sig or Multisig',
+                              onTap: () => context.go('/wallet/create'),
+                            ),
+                            const SizedBox(height: 16),
+                            _ActionCard(
+                              icon: Icons.restore_page_outlined,
+                              title: 'Restore Wallet',
+                              subtitle: 'From mnemonic',
+                              onTap: () => context.go('/wallet/restore'),
+                            ),
+                          ],
+                        ),
+
+                      const SizedBox(height: 24),
+
+                      // BOTTOM: wallets list card
+                      Expanded(
+                        child: Card(
+                          elevation: 1,
+                          clipBehavior: Clip.antiAlias,
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              children: [
+                                _SectionHeader(
+                                  icon: Icons.account_balance_wallet_outlined,
+                                  title: 'Your Wallets',
+                                  subtitle: 'Tap to open',
+                                ),
+                                const SizedBox(height: 12),
+                                Expanded(child: _WalletsList(wallets: wallets, ref: ref)),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
                 },
               ),
             ),
@@ -53,81 +155,91 @@ class WalletsListPage extends ConsumerWidget {
   }
 }
 
-class _RowLayout extends StatelessWidget {
-  final AsyncValue<List<Map<String, dynamic>>> wallets;
-  final WidgetRef ref;
-  const _RowLayout({required this.wallets, required this.ref});
+class _ActionCard extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final VoidCallback onTap;
+
+  const _ActionCard({
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    required this.onTap,
+    super.key,
+  });
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // LEFT: Wallets list
-        Expanded(
-          flex: 6,
-          child: Card(
-            elevation: 1,
-            color: scheme.surface,
-            clipBehavior: Clip.antiAlias,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  _SectionHeader(
-                    icon: Icons.account_balance_wallet_outlined,
-                    title: 'Your Wallets',
-                    subtitle: 'Click a wallet to open it',
-                  ),
-                  const SizedBox(height: 12),
-                  Expanded(child: _WalletsList(wallets: wallets, ref: ref)),
-                ],
-              ),
+
+    return Material(
+      elevation: 4,
+      borderRadius: BorderRadius.circular(16),
+      color: scheme.surface,
+      shadowColor: Colors.black26,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+          height: 160, // ← taller card
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: scheme.outlineVariant),
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                scheme.primaryContainer.withOpacity(0.28),
+                scheme.surface,
+              ],
             ),
           ),
-        ),
-        const SizedBox(width: 24),
-        // RIGHT: Create + Restore
-        Expanded(
-          flex: 5,
           child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              _CreateCard(ref: ref),
-              const SizedBox(height: 16),
-              _RestoreCard(ref: ref),
+              // Icon puck
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.blueAccent.withValues(alpha: 0.2),
+                ),
+                child: Icon(icon, size: 30, color: Colors.blueAccent),
+              ),
+              const SizedBox(height: 12),
+              // Title
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              if (subtitle != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  subtitle!,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
             ],
           ),
         ),
-      ],
+      ),
     );
   }
 }
 
-class _ColumnLayout extends StatelessWidget {
-  final AsyncValue<List<Map<String, dynamic>>> wallets;
-  final WidgetRef ref;
-  const _ColumnLayout({required this.wallets, required this.ref});
 
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      children: [
-        _SectionHeader(
-          icon: Icons.account_balance_wallet_outlined,
-          title: 'Your Wallets',
-          subtitle: 'Click a wallet to open it',
-        ),
-        const SizedBox(height: 12),
-        SizedBox(height: 420, child: _WalletsList(wallets: wallets, ref: ref)),
-        const SizedBox(height: 16),
-        _CreateCard(ref: ref),
-        const SizedBox(height: 16),
-        _RestoreCard(ref: ref),
-      ],
-    );
-  }
-}
 
 class _WalletsList extends StatelessWidget {
   final AsyncValue<List<Map<String, dynamic>>> wallets;
@@ -154,12 +266,19 @@ class _WalletsList extends StatelessWidget {
             final w = items[i];
             final name = (w['id'] ?? w['wallet'] ?? 'unknown').toString();
             final network = (w['network'] ?? 'testnet').toString();
+
+            // accept both shapes just in case
+            final isMs = (w['multiSig'] == true);
+
             return Material(
               borderRadius: BorderRadius.circular(14),
               color: scheme.primaryContainer.withOpacity(0.30),
               child: InkWell(
                 borderRadius: BorderRadius.circular(14),
-                onTap: () => GoRouter.of(ctx).go('/wallet/$name'),
+                onTap: () {
+                  final route = isMs ? '/ms/$name' : '/wallet/$name';
+                  GoRouter.of(ctx).go(route);
+                },
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   child: Row(
@@ -167,23 +286,45 @@ class _WalletsList extends StatelessWidget {
                       CircleAvatar(
                         radius: 18,
                         backgroundColor: scheme.primary.withOpacity(0.15),
-                        child: Icon(Icons.wallet, color: scheme.primary),
+                        child: Icon(
+                          isMs ? Icons.security_rounded : Icons.wallet_rounded,
+                          color: scheme.primary,
+                        ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(name,
-                                style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                )),
-                            const SizedBox(height: 2),
                             Text(
-                              'Network: $network',
-                              style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
-                                color: scheme.onSurfaceVariant,
+                              name,
+                              style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
                               ),
+                            ),
+                            const SizedBox(height: 2),
+                            Row(
+                              children: [
+                                Text(
+                                  'Network: $network',
+                                  style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: scheme.primary.withOpacity(0.10),
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(color: scheme.primary.withOpacity(0.25)),
+                                  ),
+                                  child: Text(
+                                    isMs ? 'Multisig' : 'Single',
+                                    style: Theme.of(ctx).textTheme.labelSmall?.copyWith(color: scheme.primary),
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
@@ -199,15 +340,11 @@ class _WalletsList extends StatelessWidget {
                           if (success) {
                             ref.invalidate(walletsProvider);
                             if (ctx.mounted) {
-                              ScaffoldMessenger.of(ctx).showSnackBar(
-                                SnackBar(content: Text("Deleted $name")),
-                              );
+                              ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text("Deleted $name")));
                             }
                           } else {
                             if (ctx.mounted) {
-                              ScaffoldMessenger.of(ctx).showSnackBar(
-                                const SnackBar(content: Text("Delete failed")),
-                              );
+                              ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content: Text("Delete failed")));
                             }
                           }
                         },

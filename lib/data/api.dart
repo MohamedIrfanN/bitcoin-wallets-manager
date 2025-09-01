@@ -101,7 +101,6 @@ class Api {
     );
     // final data = res.data ?? {};
     final list = res.data as List;
-    print(list);
     return list.map((e) => Map<String, dynamic>.from(e as Map)).toList(growable: false);
   }
 
@@ -109,5 +108,109 @@ class Api {
   Future<Map<String, dynamic>> getWalletInfo(String name) async {
     final res = await _dio.get('/api/wallets/$name/info');
     return Map<String, dynamic>.from(res.data ?? {});
+  }
+
+
+
+///////////////////////////////////////
+
+  Future<Map<String, dynamic>> createMultisigWallet({
+    required String name,
+    required int mRequired,
+    required List<String> cosignerXpubs,
+    String? myMnemonic, // optional, only if backend needs it to derive your xpub
+  }) async {
+    print(name);
+    print(mRequired);
+    print(cosignerXpubs);
+    print(myMnemonic);
+    final res = await _dio.post(
+      '/api/ms/wallets',
+      data: {
+        'name': name,
+        'm_required': mRequired,
+        'cosigner_xpubs': cosignerXpubs,
+        if (myMnemonic != null) 'my_mnemonic': myMnemonic,
+      },
+    );
+    return Map<String, dynamic>.from(res.data ?? {});
+  }
+
+
+  Future<Map<String, dynamic>> createAndSignPsbt({
+    required String wallet,
+    required String toAddress,
+    required int amountSats,
+  }) async {
+    final res = await _dio.post(
+      '/api/ms/wallets/$wallet/psbt',
+      data: {
+        'to': toAddress,
+        'amount_sats': amountSats,
+      },
+    );
+    return (res.data as Map).cast<String, dynamic>();
+  }
+
+
+
+  Future<Map<String, dynamic>> createAndSaveTx({
+    required String wallet,
+    required String toAddress,
+    required int amountSats,
+  }) async {
+    final res = await _dio.post(
+      '/api/ms/tx/create-save',
+      data: {
+        "wallet_name": wallet,
+        "to_address": toAddress,
+        "amount": amountSats,
+        "message": "",
+      },
+    );
+    return (res.data as Map).cast<String, dynamic>();
+  }
+
+
+  Future<Map<String, dynamic>> getMsWalletInfo(String name) async {
+    final res = await _dio.get('/api/ms/wallets/$name/info');
+    final data = res.data ?? {};
+    return Map<String, dynamic>.from(data);
+  }
+
+
+
+  Future<Map<String, dynamic>> msSignTx({
+    required String path,
+    required String mnemonic,
+  }) async {
+    final res = await _dio.post(
+      '/api/ms/tx/sign',
+      data:{
+        'path': path,
+        'mnemonic': mnemonic,
+      },
+    );
+    return (res.data as Map).cast<String, dynamic>();
+  }
+
+  Future<Map<String, dynamic>> msBroadcastTx({required String path}) async {
+    final res = await _dio.post(
+      '/api/ms/tx/broadcast',
+      data: {'path': path},
+    );
+    return (res.data as Map).cast<String, dynamic>();
+  }
+
+  Future<Map<String, dynamic>> msCheckTx({
+    required String path,
+  }) async {
+    final res = await _dio.post(
+      '/api/ms/tx/check',
+      data: {
+        'path': path,
+      },
+    );
+    return (res.data as Map).cast<String, dynamic>();
   }
 }

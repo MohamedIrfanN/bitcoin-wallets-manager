@@ -76,6 +76,7 @@ def list_wallets() -> List[Dict[str, Any]]:
             results.append({
                 "id": wallet.name,
                 "network": wallet.network.name,
+                "multiSig": wallet.multisig
             })
         except Exception as e:
             results.append({"id": w['name'], "error": str(e)})
@@ -101,9 +102,11 @@ def get_wallet_transactions(name: str, limit: int = 5) -> List[Dict[str, Any]]:
     Each tx includes txid, date, amount, confirmations.
     """
     w = Wallet(name)
-    w.transactions_update()
+    # w.transactions_update()
+    w.scan()
     txs = w.transactions()  # returns list of Transaction objects
     results = []
+    print(txs)
     for t in txs[:limit]:
         results.append({
             "txid": t.txid,
@@ -120,7 +123,12 @@ def get_wallet_balance(name: str) -> dict:
     """
     try:
         w = Wallet(name)
+        w.utxos_update()
+        w.transactions_update()
+        # w.scan()
         balance_sats = w.balance()
+        # print("-------------------")
+        # print(balance_sats)
         return {
             "wallet": name,
             "balance_sats": balance_sats,
@@ -133,19 +141,39 @@ def get_wallet_balance(name: str) -> dict:
 def get_wallet_receive_address(name: str, fresh: bool = False) -> dict:
     """
     Get a receive address for the given wallet.
-    If fresh=True, generate a brand new external address (change=0).
-    Otherwise, return the current/default external address.
+    Works for both single-sig and multisig.
+    If fresh=True, derive the next external address (index advances).
     """
     w = Wallet(name)
     try:
-        if fresh:
-            # Derive a new external key (index will advance automatically)
-            key = w.new_key(change=0)
-        else:
-            # Return the current default external key without advancing
+        if not fresh:
             key = w.get_key(change=0)
-        address = key.address
-        return {"wallet": name, "address": address}
+            return {"wallet": name, "address": key.address}
+
+        # fresh = True
+        if getattr(w, "multisig", False):
+            # Prefer explicitly moving to next index when possible
+            keys = list(w.keys(change=0))
+            last_idx = -1
+            for k in keys:
+                idx = getattr(k, "key_index", getattr(k, "index", None))
+                if isinstance(idx, int):
+                    last_idx = max(last_idx, idx)
+                elif isinstance(idx, str) and idx.isdigit():
+                    last_idx = max(last_idx, int(idx))
+            next_idx = last_idx + 1
+
+            # Try API that supports key_index on get_key
+            try:
+                key = w.get_key(change=0, key_index=next_idx)  # some versions support this
+            except TypeError:
+                # Fallback: rely on new_key auto-advance (no key_index arg supported)
+                key = w.new_key(change=0)
+        else:
+            # single-sig → new_key will advance index
+            key = w.new_key(change=0)
+
+        return {"wallet": name, "address": key.address}
     except Exception as e:
         raise RuntimeError(f"Failed to derive receive address: {e}")
 
@@ -273,6 +301,7 @@ def get_receive_address_history(name: str, limit: int = 20) -> dict:
                 "index": int(idx) if isinstance(idx, (int,)) or (isinstance(idx, str) and idx.isdigit()) else None,
                 "address": str(getattr(k, "address", "")),
             })
+
         return out
     except Exception as e:
         raise RuntimeError(f"Failed to get receive address history: {e}")

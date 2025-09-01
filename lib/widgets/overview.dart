@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+
 import '../data/api.dart';
 import '../data/providers.dart';
 
@@ -20,7 +21,6 @@ class _OverviewState extends ConsumerState<Overview> {
   bool _sendOpen = false; // controls the collapsible send panel
   late final Future<Map<String, dynamic>> _walletInfoFuture;
 
-  // pass a callback down to open the send panel
   void _openSend() => setState(() => _sendOpen = true);
   void _closeSend() => setState(() => _sendOpen = false);
   void _toggleUnit() => setState(() => _showBtc = !_showBtc);
@@ -28,65 +28,66 @@ class _OverviewState extends ConsumerState<Overview> {
   @override
   void initState() {
     super.initState();
-    final api = ref.read(apiProvider);           // read (don’t watch) to avoid rebuilds
-    _walletInfoFuture = api.getWalletInfo(widget.name);  // resolve once
+    final api = ref.read(apiProvider);
+    _walletInfoFuture = api.getWalletInfo(widget.name); // resolve once
   }
 
   @override
   Widget build(BuildContext context) {
     final api = ref.watch(apiProvider);
-    final scheme = Theme.of(context).colorScheme;
 
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1200),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: LayoutBuilder(
-            builder: (context, c) {
-              final wide = c.maxWidth >= 1024;
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // LEFT: Balance + collapsible Send
-                  Expanded(
-                    flex: 7,
-                    child: _BalanceCard(
-                      name: widget.name,
-                      showBtc: _showBtc,
-                      onToggleUnit: _toggleUnit,
-                      onSendPressed: _openSend,
-                      sendOpen: _sendOpen,
-                      onCloseSend: _closeSend,
-                      api: api,
+    return SingleChildScrollView(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1200),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: LayoutBuilder(
+              builder: (context, c) {
+                final wide = c.maxWidth >= 1024;
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // LEFT: Balance + collapsible Send
+                    Expanded(
+                      flex: 7,
+                      child: _BalanceCard(
+                        name: widget.name,
+                        showBtc: _showBtc,
+                        onToggleUnit: _toggleUnit,
+                        onSendPressed: _openSend,
+                        sendOpen: _sendOpen,
+                        onCloseSend: _closeSend,
+                        api: api,
+                      ),
                     ),
-                  ),
-                  SizedBox(width: wide ? 24 : 16),
-                  // RIGHT: Receive — fit content only (no full-screen stretch)
-                  Flexible(
-                    flex: 5,
-                    fit: FlexFit.loose,
-                    child: Align(
-                      alignment: Alignment.topLeft,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 520),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _ReceiveCard(name: widget.name, api: api),
-                            const SizedBox(height: 16),
-                            _WalletInfoCard(                   // 👇 use the cached future
-                              name: widget.name,
-                              infoFuture: _walletInfoFuture,
-                            ),
-                          ],
+                    SizedBox(width: wide ? 24 : 16),
+                    // RIGHT: Receive + Info
+                    Flexible(
+                      flex: 5,
+                      fit: FlexFit.loose,
+                      child: Align(
+                        alignment: Alignment.topLeft,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 520),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _ReceiveCard(name: widget.name, api: api),
+                              const SizedBox(height: 16),
+                              _WalletInfoCard(
+                                name: widget.name,
+                                infoFuture: _walletInfoFuture,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
-              );
-            },
+                  ],
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -94,7 +95,7 @@ class _OverviewState extends ConsumerState<Overview> {
   }
 }
 
-class _BalanceCard extends StatelessWidget {
+class _BalanceCard extends StatefulWidget {
   final String name;
   final bool showBtc;
   final VoidCallback onToggleUnit;
@@ -111,7 +112,27 @@ class _BalanceCard extends StatelessWidget {
     required this.sendOpen,
     required this.onCloseSend,
     required this.api,
-  });
+    Key? key,
+  }) : super(key: key);
+
+  @override
+  State<_BalanceCard> createState() => _BalanceCardState();
+}
+
+class _BalanceCardState extends State<_BalanceCard> {
+  late Future<Map<String, dynamic>> _balanceFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _balanceFuture = widget.api.getWalletBalance(widget.name); // memoized once
+  }
+
+  void _refreshBalance() {
+    setState(() {
+      _balanceFuture = widget.api.getWalletBalance(widget.name);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -133,7 +154,7 @@ class _BalanceCard extends StatelessWidget {
       ),
       padding: const EdgeInsets.all(20),
       child: FutureBuilder<Map<String, dynamic>>(
-        future: api.getWalletBalance(name),
+        future: _balanceFuture, // uses memoized future
         builder: (_, snap) {
           if (snap.connectionState != ConnectionState.done) {
             return const SizedBox(height: 220, child: Center(child: CircularProgressIndicator()));
@@ -141,11 +162,12 @@ class _BalanceCard extends StatelessWidget {
           if (snap.hasError) {
             return SizedBox(height: 220, child: Center(child: Text('Error: ${snap.error}')));
           }
+
           final data = snap.data ?? {};
           final sats = (data['balance_sats'] ?? 0) as num;
           final network = (data['network'] ?? 'testnet').toString();
           final btc = sats / 100000000;
-          final balanceStr = showBtc ? '${btc.toStringAsFixed(8)} BTC' : _fmtSats(sats);
+          final balanceStr = widget.showBtc ? '${btc.toStringAsFixed(8)} BTC' : _fmtSats(sats);
 
           return Column(
             mainAxisSize: MainAxisSize.min,
@@ -187,9 +209,9 @@ class _BalanceCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 12),
                   TextButton.icon(
-                    onPressed: onToggleUnit,
+                    onPressed: widget.onToggleUnit,
                     icon: const Icon(Icons.swap_vert_rounded),
-                    label: Text(showBtc ? 'Show sats' : 'Show BTC'),
+                    label: Text(widget.showBtc ? 'Show sats' : 'Show BTC'),
                   ),
                 ],
               ),
@@ -202,24 +224,9 @@ class _BalanceCard extends StatelessWidget {
                     child: FilledButton.icon(
                       icon: const Icon(Icons.send_rounded),
                       label: const Text('Send'),
-                      onPressed: onSendPressed,
+                      onPressed: widget.onSendPressed,
                     ),
                   ),
-                  // const SizedBox(width: 12),
-                  // Expanded(
-                  //   child: OutlinedButton.icon(
-                  //     icon: const Icon(Icons.call_received_rounded),
-                  //     label: const Text('Receive'),
-                  //     onPressed: () {
-                  //       // The right panel is visible; optionally scroll into view if the page scrolls
-                  //       PrimaryScrollController.of(context)?.animateTo(
-                  //         0,
-                  //         duration: const Duration(milliseconds: 250),
-                  //         curve: Curves.easeOut,
-                  //       );
-                  //     },
-                  //   ),
-                  // ),
                 ],
               ),
 
@@ -228,14 +235,17 @@ class _BalanceCard extends StatelessWidget {
                 duration: const Duration(milliseconds: 200),
                 switchInCurve: Curves.easeOut,
                 switchOutCurve: Curves.easeIn,
-                child: sendOpen
+                child: widget.sendOpen
                     ? Padding(
                   key: const ValueKey('send-open'),
                   padding: const EdgeInsets.only(top: 16),
                   child: _SendForm(
-                    walletName: name,
-                    onCancel: onCloseSend,
+                    walletName: widget.name,
+                    onCancel: widget.onCloseSend,
                     currentBalanceSats: sats.toInt(),
+                    onBroadcastSuccess: () {
+                      _refreshBalance(); // refresh balance only when needed
+                    },
                   ),
                 )
                     : const SizedBox.shrink(key: ValueKey('send-closed')),
@@ -252,10 +262,13 @@ class _SendForm extends ConsumerStatefulWidget {
   final String walletName;
   final int currentBalanceSats;
   final VoidCallback onCancel;
+  final VoidCallback? onBroadcastSuccess;
+
   const _SendForm({
     required this.walletName,
     required this.onCancel,
     required this.currentBalanceSats,
+    this.onBroadcastSuccess,
     super.key,
   });
 
@@ -281,6 +294,7 @@ class _SendFormState extends ConsumerState<_SendForm> {
 
   @override
   void dispose() {
+    _addr.removeListener(_onAddrChanged);
     _addr.dispose();
     _amount.dispose();
     _message.dispose();
@@ -292,19 +306,24 @@ class _SendFormState extends ConsumerState<_SendForm> {
     _debounce?.cancel();
     final text = _addr.text.trim();
     if (text.isEmpty) {
+      if (!mounted) return;
       setState(() => _addrError = null);
       return;
     }
     _debounce = Timer(const Duration(milliseconds: 350), () async {
+      if (!mounted) return;
       setState(() => _checking = true);
       try {
         final api = ref.read(apiProvider);
         final ok = await api.validateRecipient(text);
+        if (!mounted) return;
         setState(() => _addrError = ok ? null : 'Invalid address for this network');
       } catch (_) {
+        if (!mounted) return;
         setState(() => _addrError = 'Unable to validate right now');
       } finally {
-        if (mounted) setState(() => _checking = false);
+        if (!mounted) return;
+        setState(() => _checking = false);
       }
     });
   }
@@ -358,19 +377,18 @@ class _SendFormState extends ConsumerState<_SendForm> {
                     controller: _addr,
                     decoration: InputDecoration(
                       labelText: 'Recipient address',
-                      labelStyle: TextStyle(color: Colors.grey.shade600),
                       border: const OutlineInputBorder(),
                       errorText: _addrError,
                       suffixIcon: _checking
                           ? const Padding(
                         padding: EdgeInsets.all(10),
-                        child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                        child:
+                        SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
                       )
                           : (_addrError == null && _addr.text.isNotEmpty)
                           ? const Icon(Icons.check_circle_outline)
                           : null,
                     ),
-                    autofillHints: const [AutofillHints.oneTimeCode], // harmless helper
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -395,8 +413,6 @@ class _SendFormState extends ConsumerState<_SendForm> {
                         icon: const Icon(Icons.speed_rounded),
                       ),
                       border: const OutlineInputBorder(),
-                      filled: true,
-                      fillColor: Colors.transparent
                     ),
                     validator: (v) {
                       if (v == null || v.trim().isEmpty) return 'Enter amount';
@@ -420,8 +436,6 @@ class _SendFormState extends ConsumerState<_SendForm> {
                 hintText: 'Short text (<=80 bytes is safe)',
                 prefixIcon: Icon(Icons.notes_outlined),
                 border: OutlineInputBorder(),
-                filled: true,
-                fillColor: Colors.transparent
               ),
             ),
             const SizedBox(height: 14),
@@ -440,7 +454,6 @@ class _SendFormState extends ConsumerState<_SendForm> {
                       setState(() => _busy = true);
                       try {
                         final api = ref.read(apiProvider);
-
                         final to = _addr.text.trim();
                         final amt = int.parse(_amount.text.trim());
                         final msg = _message.text.trim().isEmpty ? null : _message.text.trim();
@@ -459,6 +472,7 @@ class _SendFormState extends ConsumerState<_SendForm> {
                             SnackBar(content: Text('Broadcasted ✓  txid: $txid')),
                           );
                           widget.onCancel(); // collapse the form
+                          widget.onBroadcastSuccess?.call(); // refresh balance on success
                         } else {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(content: Text('Created, but no txid returned')),
@@ -628,9 +642,6 @@ class _ReceiveCardState extends State<_ReceiveCard> {
     );
   }
 
-
-
-
   Future<void> _showHistorySheet() async {
     await showModalBottomSheet(
       context: context,
@@ -640,7 +651,7 @@ class _ReceiveCardState extends State<_ReceiveCard> {
         final scheme = Theme.of(ctx).colorScheme;
         return SafeArea(
           child: SizedBox(
-            height: 420, // fixed height, scrollable list inside
+            height: 420,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
               child: Column(
@@ -661,8 +672,6 @@ class _ReceiveCardState extends State<_ReceiveCard> {
                   ),
                   const SizedBox(height: 8),
                   const Divider(height: 1),
-
-                  // Load history here, not via setState on the parent
                   Expanded(
                     child: FutureBuilder<List<Map<String, dynamic>>>(
                       future: widget.api.getReceiveHistory(widget.name, limit: 50),
@@ -692,7 +701,8 @@ class _ReceiveCardState extends State<_ReceiveCard> {
                                 contentPadding: const EdgeInsets.symmetric(horizontal: 8),
                                 leading: CircleAvatar(
                                   radius: 14,
-                                  child: Text(idx == null ? '—' : idx.toString(), style: const TextStyle(fontSize: 12)),
+                                  child:
+                                  Text(idx == null ? '—' : idx.toString(), style: const TextStyle(fontSize: 12)),
                                 ),
                                 title: SelectableText(
                                   addr,
@@ -726,8 +736,6 @@ class _ReceiveCardState extends State<_ReceiveCard> {
   }
 }
 
-
-
 class _WalletInfoCard extends StatelessWidget {
   final String name;
   final Future<Map<String, dynamic>> infoFuture;
@@ -745,7 +753,7 @@ class _WalletInfoCard extends StatelessWidget {
       ),
       padding: const EdgeInsets.all(20),
       child: FutureBuilder<Map<String, dynamic>>(
-        future: infoFuture, // ← same future every build = no refetch, no spinner
+        future: infoFuture, // same future every build = no refetch
         builder: (_, snap) {
           if (snap.connectionState != ConnectionState.done) {
             return const SizedBox(height: 160, child: Center(child: CircularProgressIndicator()));
@@ -782,7 +790,7 @@ class _WalletInfoCard extends StatelessWidget {
               _InfoRow(label: 'Wallet', value: name),
               _InfoRow(label: 'Network', value: network),
               _InfoRow(label: 'Master Address', value: masterAddress, copyable: true),
-              _InfoRow(label: 'Private Key (WIF)', value: privateKey, copyable: true,),
+              _InfoRow(label: 'Private Key (WIF)', value: privateKey, copyable: true),
             ],
           );
         },
@@ -846,13 +854,6 @@ class _InfoRow extends StatelessWidget {
     );
   }
 }
-
-
-
-
-
-
-
 
 class _NetworkChip extends StatelessWidget {
   final String network;

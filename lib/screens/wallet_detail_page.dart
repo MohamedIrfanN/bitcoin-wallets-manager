@@ -33,16 +33,22 @@ class WalletDetailPage extends ConsumerWidget {
         child: Scaffold(
           backgroundColor: Colors.transparent,
           appBar: AppBar(
-            title: Text(name),
-            centerTitle: false,
-            elevation: 0,
-            scrolledUnderElevation: 2,
-            bottom: TabBar(
-              labelStyle: const TextStyle(fontWeight: FontWeight.w700),
-              tabs: const [
-                Tab(text: 'Overview'),
-                Tab(text: 'Transactions'),
-                Tab(text: 'UTXOs'),
+            titleSpacing: 0,
+            title: Row(
+              children: [
+                const Icon(Icons.wallet),
+                const SizedBox(width: 8),
+                Text(name),
+              ],
+            ),
+            bottom: const TabBar(
+              labelColor: Colors.white,
+              unselectedLabelColor: Colors.white,
+              indicatorColor: Colors.white,
+              tabs: [
+                Tab(text: 'Overview', icon: Icon(Icons.dashboard_customize_rounded, color: Colors.white)),
+                Tab(text: 'Transactions', icon: Icon(Icons.swap_vert_rounded, color: Colors.white)),
+                Tab(text: 'UTXOs', icon: Icon(Icons.account_tree_rounded, color: Colors.white)),
               ],
             ),
           ),
