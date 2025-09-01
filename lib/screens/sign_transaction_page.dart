@@ -193,7 +193,7 @@ class _SignTransactionPageState extends ConsumerState<SignTransactionPage> {
       );
 
       final saved = res['saved'] == true;
-      final verified = res['verified'] == true;
+      final verified = res['verified'];
       final info = (res['info'] is Map<String, dynamic>)
           ? (res['info'] as Map<String, dynamic>)
           : (res['info'] == null ? null : Map<String, dynamic>.from(res['info'] as Map));

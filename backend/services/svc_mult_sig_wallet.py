@@ -212,12 +212,14 @@ def ms_sign_tx_hex(path: str, mnemonic: str) -> Dict[str, Any]:
         print("Loaded tx")
         tx.info()
         tx.sign(HDKey.from_passphrase(passphrase=mnemonic, multisig=True, network=NETWORK, key_type='single'))
+        tx.save('/Users/irfan/Desktop/transaction10.tx')
         checkVerify = ms_verify_tx(path=path)
-        verified = checkVerify['verified'],
+        print(checkVerify)
+        verified = checkVerify['verified']
         info = checkVerify['info']
         signs = checkVerify['signs']
         signs_needed = checkVerify['signs_needed']
-        tx.save('/Users/irfan/Desktop/transaction10.tx')
+        
     except:
         raise RuntimeError("Signing Failed")
     return {
@@ -273,22 +275,23 @@ def ms_verify_tx(path: str) -> Dict[str, Any]:
     """
     with open(path, "rb") as f:
             tx = pickle.load(f)
-
+    
         # Gather transaction info (convert to dict if needed)
-    try:
-        info = tx.as_dict()
-    except Exception:
-        try:
-            tx = Transaction
-            info = tx.info(as_string=False)  # if your tx.info() returns dict
-        except Exception:
-            info = {"summary": str(tx)}
+    info = tx.as_dict()
+
+    # try:
+    #     info = tx.as_dict()
+    # except Exception:
+    #     try:
+    #         info = tx.info(as_string=False)  # if your tx.info() returns dict
+    #     except Exception:
+    #         info = {"summary": str(tx)}
     signs = len(tx.inputs[0].signatures)
     signs_needed = tx.inputs[0].sigs_required - signs
-    verified = tx.verify()
-    tx.info()
+    verified = info['verified']
+
     return {
-        "verified": bool(verified), 
+        "verified": verified, 
         "info": info,
         "signs": signs,
         "signs_needed": signs_needed
